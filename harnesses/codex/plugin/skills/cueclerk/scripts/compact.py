@@ -68,7 +68,7 @@ def error_result(error):
         return {"status": "permission_required", "compaction": "not_requested",
                 "reason": str(error), "action": "request_host_approval"}
     return {"status": "unavailable", "compaction": "not_performed",
-            "reason": str(error), "action": "execute_current_task"}
+            "reason": str(error), "action": "keep_task_pending"}
 
 
 def available(thread):
@@ -77,12 +77,9 @@ def available(thread):
 
 
 def continuation(record):
-    outcomes = {
-        "completed": "Native context compaction completed.",
-        "not_performed": "Native context compaction did not occur. Continue without compaction.",
-        "not_verified": "Native context compaction was not confirmed. Continue without claiming success.",
-    }
-    outcome = outcomes[record["compaction"]]
+    if record.get("compaction") != "completed":
+        raise ValueError("Continuation requires confirmed native compaction")
+    outcome = "Native context compaction completed."
     return (
         f"{MARKER} {record['task_id']}; compaction attempt consumed]\n"
         "Continue the task the user already confirmed, in this same conversation. "
@@ -161,6 +158,8 @@ class Handoff:
         return thread.get("status", {}).get("type") == "idle"
 
     def resume(self, turn_id):
+        if self.record.get("compaction") != "completed":
+            return self.finish("blocked", "Compaction is not confirmed; keep the accepted task pending")
         if not self.idle_at(turn_id, check_users=turn_id == self.origin):
             return self.finish("superseded", "Thread changed before continuation")
         # Persist before sending: never resend a possibly accepted mutation.
@@ -205,7 +204,7 @@ class Handoff:
             self.rpc.call("thread/compact/start", {"threadId": self.thread_id})
         except RpcError:
             self.update(compaction="not_performed")
-            return self.resume(self.origin)
+            return self.finish("blocked", "Native compaction was rejected; keep the accepted task pending")
         # An empty RPC result only acknowledges scheduling. Require BOTH the
         # contextCompaction item and the successful completion of that exact turn.
         deadline = self.clock() + compact_seconds
@@ -221,7 +220,7 @@ class Handoff:
                     self.update(compaction="completed")
                     return self.resume(self.compact_turn)
                 self.update(compaction="not_verified")
-                return self.resume(self.compact_turn)
+                return self.finish("blocked", "Native compaction was not confirmed; keep the accepted task pending")
         return self.finish("uncertain", "Compaction completion was not confirmed; no automatic retry")
 
 
@@ -268,7 +267,7 @@ def schedule(thread_id, payload):
     paths = list(directory.glob("*/state.json"))
     receipts = [load(p) for p in paths]
     if is_continuation(turn) or any(r.get("resume_turn_id") == turn["id"] for r in receipts):
-        return {"status": "already_handled", "action": "execute_current_task"}
+        return {"status": "already_handled", "action": "inspect_status_before_proceeding"}
     if any(r["status"] in PENDING and not p.with_suffix(".cancel").exists()
            for p, r in zip(paths, receipts)):
         return {"status": "pending", "action": "inspect_status_before_proceeding"}
@@ -309,7 +308,7 @@ def schedule(thread_id, payload):
             break
         time.sleep(0.1)
     path.with_suffix(".cancel").touch(mode=0o600)
-    return {"status": "startup_failed", "receipt": str(path), "action": "execute_current_task"}
+    return {"status": "startup_failed", "receipt": str(path), "action": "keep_task_pending"}
 
 
 def main():

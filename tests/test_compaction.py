@@ -76,6 +76,8 @@ class FakeRPC:
             end = event("turn/completed")
             if self.mode == "compact_interrupted":
                 end["params"]["turn"]["status"] = "interrupted"
+            if self.mode == "compact_failed":
+                end["params"]["turn"]["status"] = "failed"
             self.events.append(end)
             return {}
         if method == "turn/start":
@@ -113,15 +115,42 @@ class HandoffTests(unittest.TestCase):
         self.assertIn("compaction attempt consumed", params["input"][0]["text"])
         self.assertNotIn("prompt", states[-1])
 
-    def test_rejected_compaction_continues_without_success_claim(self):
+    def test_rejected_compaction_blocks_task_without_continuation(self):
         rpc, result, _ = self.run_mode("rpc_rejection")
+        self.assertEqual(result["status"], "blocked")
         self.assertEqual(result["compaction"], "not_performed")
-        self.assertIn("did not occur", rpc.calls[-1][1]["input"][0]["text"])
+        self.assertNotIn("turn/start", [m for m, _ in rpc.calls])
 
     def test_unrelated_item_event_and_empty_ack_are_not_proof(self):
         rpc, result, _ = self.run_mode("no_item_evidence")
+        self.assertEqual(result["status"], "blocked")
         self.assertEqual(result["compaction"], "not_verified")
-        self.assertIn("was not confirmed", rpc.calls[-1][1]["input"][0]["text"])
+        self.assertNotIn("turn/start", [m for m, _ in rpc.calls])
+
+    def test_failed_compaction_turn_blocks_even_with_item_evidence(self):
+        rpc, result, _ = self.run_mode("compact_failed")
+        self.assertEqual(result["status"], "blocked")
+        self.assertEqual(result["compaction"], "not_verified")
+        self.assertNotIn("turn/start", [m for m, _ in rpc.calls])
+
+    def test_resume_requires_completed_compaction(self):
+        for state in ["not_started", "requested", "not_performed", "not_verified"]:
+            with self.subTest(state=state):
+                rpc, data = FakeRPC(), record()
+                data["compaction"] = state
+                rpc.source_completed = True
+                handoff = compact.Handoff(rpc, data, lambda _: None, lambda: False)
+                self.assertEqual(handoff.resume(data["task_id"])["status"], "blocked")
+                self.assertFalse(data["continuation_sent"])
+                self.assertNotIn("turn/start", [m for m, _ in rpc.calls])
+
+    def test_unconfirmed_outcomes_cannot_generate_execution_prompt(self):
+        for state in ["not_started", "requested", "not_performed", "not_verified"]:
+            with self.subTest(state=state):
+                data = record()
+                data["compaction"] = state
+                with self.assertRaises(ValueError):
+                    compact.continuation(data)
 
     def test_stop_and_new_input_do_not_start_stale_task(self):
         for mode in ["source_interrupted", "new_turn_before_compact", "new_input",
@@ -163,11 +192,11 @@ class HandoffTests(unittest.TestCase):
             persist.assert_not_called()
             spawn.assert_not_called()
 
-    def test_missing_socket_and_unrelated_permission_errors_do_not_escalate(self):
+    def test_unavailable_adapter_keeps_task_pending_without_escalating(self):
         for error in [FileNotFoundError("no socket"), PermissionError("state directory denied"),
                       RpcError(-32000, "operation denied")]:
             with self.subTest(error=type(error).__name__):
-                self.assertEqual(compact.error_result(error)["action"], "execute_current_task")
+                self.assertEqual(compact.error_result(error)["action"], "keep_task_pending")
 
     def test_consumed_receipt_and_continuation_prevent_rescheduling(self):
         with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"XDG_STATE_HOME": directory}):
@@ -177,7 +206,9 @@ class HandoffTests(unittest.TestCase):
             old.update(status="continued", resume_turn_id="confirmed-turn")
             compact.save(task / "state.json", old)
             with patch.object(compact, "CodexRPC", return_value=FakeRPC()), patch.object(compact.subprocess, "Popen") as spawn:
-                self.assertEqual(compact.schedule("thread", {"prompt": "task"})["status"], "already_handled")
+                result = compact.schedule("thread", {"prompt": "task"})
+                self.assertEqual(result["status"], "already_handled")
+                self.assertEqual(result["action"], "inspect_status_before_proceeding")
                 spawn.assert_not_called()
             old.update(status="uncertain", resume_turn_id=None)
             compact.save(task / "state.json", old)

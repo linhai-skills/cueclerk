@@ -44,14 +44,19 @@ It must belong to the running host and be accessible under normal host permissio
 When a sandbox blocks the socket, CueClerk requests normal host approval for the
 probe and, if available, the handoff operation. A successful read-only probe does
 not grant access to later sandboxed commands. Denied approval is respected.
-No server or runtime is installed automatically. If the interface is unavailable,
-CueClerk reports that compaction did not occur and continues the task. A generated
-summary is not treated as native compaction.
+No server or runtime is installed automatically. Selection enters a pre-execution
+gate: project inspection and implementation wait until compaction is confirmed.
+If the interface is unavailable, denied, or fails, CueClerk reports the reason and
+keeps the task pending. Only an explicit user bypass (including `no compact`)
+permits execution without compaction. A generated summary or successful probe is
+not treated as native compaction.
 
 Simulated protocol checks pass. A live test on a Linux Codex desktop host with
 CLI 0.167.0 verified native task selection, one completed native compaction and
 automatic execution in the same thread, without repeated confirmation or compaction.
 This verifies that host configuration, not every Codex client or platform.
+That live test predates the strict gate; its blocked failure paths have simulated
+regression coverage, not a new live-conversation validation.
 See [compaction requirements and diagnostics](plugin/skills/cueclerk/references/compaction.md).
 
 Reference: [OpenAI plugin packaging](https://developers.openai.com/plugins/build/plugins).

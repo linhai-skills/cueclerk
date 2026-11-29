@@ -8,8 +8,10 @@ workflow. Preserve the conversation language and the latest session-level
 ## Choose the available interface
 
 1. For a continuation of an already accepted task, carry its consumed-attempt
-   marker forward and execute directly. The `[CueClerk continuation: ...]` marker
-   is a handoff receipt, not a new task or an invitation to refine again.
+   marker forward. Execute only when native compaction is confirmed completed for
+   that task or the user explicitly bypasses it. The `[CueClerk continuation: ...]`
+   marker alone is insufficient: older adapters may continue after failure. Do not
+   refine again or repeat a consumed attempt.
 2. When compaction is disabled, execute directly. If a handoff is pending, run
    `scripts/compact.py cancel` first. A standalone switch changes the preference
    without selecting or executing a pending prompt.
@@ -26,14 +28,17 @@ The adapter connects to the existing server. It does not start a second server,
 guess another thread, reopen an unloaded thread, change permission policies, or
 approve tool requests. Use normal host approval when socket access is restricted.
 If that access is unavailable or denied, report that compaction did not occur and
-continue the confirmed task using the host's existing permissions. Do not move to
-an unrestricted execution path to bypass a denial.
+keep the confirmed task pending. Only an explicit user bypass permits execution
+without compaction. Do not move to an unrestricted path to bypass an access denial.
 
 ## Queue the handoff
 
 Resolve the script relative to this installed skill, not the project directory.
 Run `python3 /absolute/path/to/cueclerk/scripts/compact.py probe` for a read-only
 availability check. This checks connectivity and thread state, not model behavior.
+A successful probe must lead to scheduling before implementation; it does not
+request or complete compaction. Complete this workflow before inspecting the target
+project, editing its files, running its tests, or delegating implementation.
 
 ### Socket permission errors
 
@@ -53,7 +58,7 @@ The worker inherits the authorized command's access; a successful probe does not
 change permissions for subsequent sandboxed commands.
 
 If approval is refused, the approval mechanism is unavailable, or the approved
-probe still fails, report that compaction did not occur and continue the task.
+probe still fails, report that compaction did not occur and keep the task pending.
 Honor an approval refusal; leave socket permissions and sandbox configuration
 unchanged. Uncertain or already-sent mutations remain subject to the no-retry rule.
 
@@ -82,15 +87,18 @@ duplicate scheduling and automatic continuation turns cannot queue it again.
   tell the user that compaction is queued and the task will continue afterward,
   then **end the current turn**. Do not execute the task in parallel or wait for
   the worker in a tool call: it is waiting for this turn to end.
-- `disabled` or `unavailable`: report that compaction did not occur when relevant,
-  and execute in the current turn.
+- `disabled`: execute in the current turn only when this reflects the user's
+  explicit preference or task-specific bypass.
+- `unavailable` / `keep_task_pending`: report the blocker and keep the task pending;
+  do not silently fall through to execution.
 - `permission_required`: follow the socket approval flow above before deciding
   whether the native interface is unavailable. Avoid treating it as a completed
   or failed compaction attempt.
-- `pending` or `already_handled`: inspect `status`. Continue only if no worker or
-  continuation owns the task; a consumed attempt is never scheduled again.
-- `startup_failed` / `failed`: the worker did not queue compaction successfully;
-  inspect the receipt, report the failure, and continue without another attempt.
+- `pending` or `already_handled`: inspect `status`. Absence of an active worker is
+  not completion evidence; execution still requires confirmed compaction or an
+  explicit user bypass. A consumed attempt is never automatically scheduled again.
+- `startup_failed` / `failed` / `blocked`: inspect the receipt, report the failure,
+  and keep the task pending. Do not automatically retry or execute the task.
 
 The worker waits up to 15 minutes for the confirming turn to complete successfully.
 It then calls `thread/compact/start` once. Its empty response is only an
@@ -100,9 +108,11 @@ successful `turn/completed` for the same compaction turn. The worker then calls
 The original thread's model, permissions, and settings are inherited unchanged.
 
 New user input, a newer turn, cancellation, or an interrupted turn cancels the
-handoff. A definitive rejection of compaction continues without it. Missing
-completion evidence is reported honestly. A disconnect, timeout, or uncertain
-mutation result is never retried automatically, to avoid duplicate execution.
+handoff. A definitive rejection, failed compaction turn, or missing item evidence
+blocks continuation. The adapter sends `turn/start` only after confirmed completion;
+it also refuses to generate an execution prompt for an unconfirmed outcome. A
+disconnect, timeout, or uncertain mutation result is never retried automatically.
+Inspect and resolve pending workers before any explicitly authorized manual bypass.
 
 ## Cancellation and diagnostics
 
@@ -135,8 +145,9 @@ while their tasks are active.
 This adapter targets Codex App Server's Unix WebSocket transport. The protocol and
 read-only access were checked against Codex CLI 0.167.0. Ordinary standalone CLI,
 Windows, cloud, or desktop sessions without an exposed, accessible control socket
-fall back to an actual host tool or continue without compaction. This package does
-not make every Codex client expose that capability.
+use an actual host tool when available; otherwise the accepted task stays pending
+until the user explicitly bypasses compaction. This package does not make every
+Codex client expose that capability.
 
 Event handling, duplicate prevention, cancellation and error paths are tested with
 simulated RPC. On 2026-11-19, a live Linux Codex desktop session with CLI 0.167.0
@@ -153,3 +164,7 @@ but a simultaneous user action can still race the final request. Use the latest
 user input as authoritative if that happens.
 
 Official protocol: [Codex App Server](https://learn.chatgpt.com/docs/app-server).
+
+The strict pre-execution gate and blocked failure paths are covered by simulated
+RPC regression tests. The earlier live test above predates this stricter policy;
+the updated failure behavior has not been validated in a live conversation.

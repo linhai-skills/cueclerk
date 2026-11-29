@@ -47,10 +47,15 @@ and verification. These are capability limits, not claims that the host cannot c
 
 **Codex automatic compaction:** the Codex package includes an adapter for an existing
 App Server Unix control socket. It needs Python 3.10+ on the Codex host and permission
-to access that socket. Clients without this interface continue without compaction
-unless they expose a native compaction tool. See the [Codex guide](harnesses/codex/INSTALL.md).
-Sandbox socket restrictions use the host's normal approval flow first; denied or
-unavailable approval falls back to execution without compaction.
+to access that socket. After selection, the Codex skill requires confirmed
+compaction before project inspection or implementation. Clients without this
+interface may use an exposed native compaction tool; otherwise the task stays
+pending until the user explicitly bypasses compaction. See the
+[Codex guide](harnesses/codex/INSTALL.md). Sandbox socket restrictions use the host's
+normal approval flow; denied or unavailable approval does not silently permit
+execution. The adapter blocks automatic continuation after rejection, a failed
+compaction turn, or missing completion evidence. These strict failure paths have
+simulated regression coverage; the earlier live test predates this policy.
 
 **Codex** — replace the path with your extracted folder:
 
@@ -117,8 +122,10 @@ management or global settings.
 Each confirmed task gets at most one automatic compaction attempt. Codex can queue
 compaction after the confirming turn ends and continue the task in the same thread.
 The continuation skips further compaction and prompt confirmation. Other platforms
-use their own callable native interfaces. If none is available, CueClerk reports
-that compaction did not occur and continues; a written summary is not compaction.
+use their own callable native interfaces. The portable and other platform skills
+report missing compaction and continue. The Codex package instead keeps the task
+pending unless compaction completes or the user explicitly bypasses it; a written
+summary is not compaction.
 
 Preferences stay in the conversation only. The Codex adapter temporarily saves the
 confirmed task outside the plugin and keeps a small receipt to prevent duplicates.
