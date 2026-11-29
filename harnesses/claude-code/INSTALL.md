@@ -24,7 +24,7 @@ metadata or assume an assistant-callable `/compact` operation.
 
 Update the marketplace files on the machine running Claude Code, then run
 `claude plugin update cueclerk@cueclerk-claude` for a plugin install, using the
-installed scope. This release remains 1.0.0, so an "already at the latest version"
+installed scope. This release remains 1.0.1, so an "already at the latest version"
 message alone does not verify updated contents. Reload plugins or start a new
 session and inspect the loaded file. If an older client retains a cached copy,
 back up that CueClerk copy and reinstall only CueClerk from the updated local

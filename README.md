@@ -1,6 +1,6 @@
 # CueClerk
 
-Your prompt-refinement secretary. **v1.0.0**
+Your prompt-refinement secretary. **v1.0.1**
 
 CueClerk clarifies vague requests and polishes prompts while preserving your intent. Get the rewritten prompt directly, or choose from **1–4 useful options**
 and continue with the selected task without repeating prompt selection, subject to
@@ -20,10 +20,10 @@ No GitHub CLI is required. Extract to a permanent folder before installing a loc
 
 | Platform | Download | Install |
 | --- | --- | --- |
-| Codex | `cueclerk-codex-1.0.0.zip` | Extract, then run the Codex commands below. |
-| Claude Code | `cueclerk-claude-code-1.0.0.zip` | Extract, then run the Claude commands below. |
-| DeepSeek Harness | `cueclerk-deepseek-harness-1.0.0.zip` | Extract `cueclerk` into `~/.dsh/skills/` (or `$DSH_HOME/skills/`). |
-| WorkBuddy | `cueclerk-workbuddy-1.0.0.zip` | Open **Skills → Add Skill → Upload Skill** and select the ZIP. |
+| Codex | `cueclerk-codex-1.0.1.zip` | Extract, then run the Codex commands below. |
+| Claude Code | `cueclerk-claude-code-1.0.1.zip` | Extract, then run the Claude commands below. |
+| DeepSeek Harness | `cueclerk-deepseek-harness-1.0.1.zip` | Extract `cueclerk` into `~/.dsh/skills/` (or `$DSH_HOME/skills/`). |
+| WorkBuddy | `cueclerk-workbuddy-1.0.1.zip` | Open **Skills → Add Skill → Upload Skill** and select the ZIP. |
 
 **Validation scope:** checks cover skill format, packages, local Codex installation
 and simulated compaction/continuation events. A live test on a Linux Codex desktop
@@ -77,11 +77,11 @@ In Codex, select the CueClerk plugin/skill; in DeepSeek Harness or WorkBuddy, as
 Prompt refinement itself requires no Python. Only the Codex compaction adapter uses it.
 
 **Skill-only alternative:** for Codex, copy the complete `plugin/skills/cueclerk`
-folder from `cueclerk-codex-1.0.0.zip` plus `plugin/LICENSE` into
+folder from `cueclerk-codex-1.0.1.zip` plus `plugin/LICENSE` into
 `~/.agents/skills/cueclerk`, then invoke `$cueclerk`. This includes the compaction
 adapter. For Claude Code, copy the same `plugin/skills/cueclerk` folder and license
 from the Claude Code ZIP into `~/.claude/skills/cueclerk`, then invoke `/cueclerk`.
-The portable `cueclerk-1.0.0.zip` provides generic rules, without platform integration
+The portable `cueclerk-1.0.1.zip` provides generic rules, without platform integration
 sections or the Codex socket adapter.
 Install on each host where you run Codex; updating one machine does not update
 another SSH host. Existing `~/.codex/skills/cueclerk` installs can be upgraded
@@ -132,5 +132,15 @@ confirmed task outside the plugin and keeps a small receipt to prevent duplicate
 See [SKILL.md](skills/cueclerk/SKILL.md) for the shared workflow and
 [Codex compaction](harnesses/codex/plugin/skills/cueclerk/references/compaction.md)
 for requirements, cancellation and failure handling.
+
+## Build release packages
+
+Run `python3 -m unittest discover -s tests -v`, then
+`python3 scripts/package_release.py`. The five platform ZIPs and `SHA256SUMS`
+are written to `dist/`; runtime state, caches, and tests are excluded.
+Update `VERSION`, plugin manifests, versioned download names, and
+`releases/<version>.md` together. A push changing `VERSION` on `main` runs the
+release workflow, validates the packages, uploads all assets to a draft release,
+and publishes it. Existing releases are never overwritten automatically.
 
 [MIT license](LICENSE).

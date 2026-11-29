@@ -1,0 +1,40 @@
+name: Publish release packages
+
+on:
+  push:
+    branches: [main]
+    paths: [VERSION]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cueclerk-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Test and package
+        run: |
+          python3 -m unittest discover -s tests -v
+          python3 scripts/package_release.py
+      - name: Create draft with all assets, then publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          version="$(cat VERSION)"
+          gh release create "v$version" dist/*.zip dist/SHA256SUMS \
+            --target "$GITHUB_SHA" --title "CueClerk $version" \
+            --notes-file "releases/$version.md" --draft
+          gh release edit "v$version" --draft=false --latest

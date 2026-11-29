@@ -3,7 +3,7 @@
 Use WorkBuddy's skill-package import. No undocumented global directory or plugin
 manifest is required. The package omits Codex-only UI metadata.
 
-1. Download `cueclerk-workbuddy-1.0.0.zip` from the [latest release](https://github.com/linhai-skills/cueclerk/releases/latest).
+1. Download `cueclerk-workbuddy-1.0.1.zip` from the [latest release](https://github.com/linhai-skills/cueclerk/releases/latest).
 2. Open **Skills → Add Skill → Upload Skill**, select the ZIP and finish import.
 3. Enable CueClerk and ask it to refine a request in a new conversation.
 
